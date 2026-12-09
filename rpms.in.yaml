@@ -9,16 +9,17 @@ contentOrigin:
     - repoid: ubi-10-for-$basearch-appstream-source-rpms
       baseurl: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/$basearch/appstream/source/SRPMS
 packages:
-  # runtime stage: python3 for pmt, tools for the migration scripts
+  # runtime stage
   - jq
   - python3
   - skopeo
-  # base and bash-build stages
+  # build stage
   - autoconf
   - gcc
   - gnupg2
   - make
   - ncurses-devel
+  - python3-pip
   - rpm-build
   - redhat-rpm-config
 # bash is already in the base image. Listing it puts its SRPM, which the bash-build stage builds

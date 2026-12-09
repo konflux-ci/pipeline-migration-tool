@@ -49,12 +49,8 @@ COPY --from=build /venv /venv
 RUN ln -s /venv/bin/pipeline-migration-tool /usr/local/bin/pipeline-migration-tool \
     && ln -s /venv/bin/pmt /usr/local/bin/pmt
 
-LABEL maintainer="Red Hat"
-LABEL io.k8s.display-name="pipeline-migration-tool"
-LABEL io.openshift.tags="konflux, pipeline-migration-tool, cli"
-LABEL summary="pipeline-migration-tool"
-LABEL name="pipeline-migration-tool"
-LABEL com.redhat.component="pipeline-migration-tool"
+LABEL name="pipeline-migration-tool-runner"
+LABEL com.redhat.component="pipeline-migration-tool-runner"
 
 COPY LICENSE /licenses/
 

@@ -690,13 +690,13 @@ arches:
     name: redhat-rpm-config
     evr: 296-1.el10
     sourcerpm: redhat-rpm-config-296-1.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/r/rpm-build-4.19.1.1-29.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/r/rpm-build-4.19.1.1-31.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 85699
-    checksum: sha256:dd506f99fdc8a59f1681d485b86610dd44985ee2cc6d7fe86a8b92603cde6df1
+    size: 86160
+    checksum: sha256:cbf524bf3c7b4f288088b8581d5018eaaae24a391c78720d5fcd82b0a2735e71
     name: rpm-build
-    evr: 4.19.1.1-29.el10_3
-    sourcerpm: rpm-4.19.1.1-29.el10_3.src.rpm
+    evr: 4.19.1.1-31.el10_3
+    sourcerpm: rpm-4.19.1.1-31.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/r/rust-toolset-srpm-macros-1.97.1-5.el10_3.noarch.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 16878
@@ -1089,13 +1089,27 @@ arches:
     name: python3-pip-wheel
     evr: 23.3.2-11.el10_2
     sourcerpm: python-pip-23.3.2-11.el10_2.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/r/rpm-build-libs-4.19.1.1-29.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/r/rpm-4.19.1.1-31.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 100897
-    checksum: sha256:b1e7ee51a4af2396b9521bf614e0314700faffcd410658c9f50bdf9ea6afde4d
+    size: 581559
+    checksum: sha256:d260108cf407817c9279061b3f435bcab1fcac384801ae5500c01e8ee091852c
+    name: rpm
+    evr: 4.19.1.1-31.el10_3
+    sourcerpm: rpm-4.19.1.1-31.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/r/rpm-build-libs-4.19.1.1-31.el10_3.x86_64.rpm
+    repoid: ubi-10-for-x86_64-baseos-rpms
+    size: 101273
+    checksum: sha256:6807a337a19fd36ade7cd9ed35bf158ff0d480edbe90db2986308f7252c8c94d
     name: rpm-build-libs
-    evr: 4.19.1.1-29.el10_3
-    sourcerpm: rpm-4.19.1.1-29.el10_3.src.rpm
+    evr: 4.19.1.1-31.el10_3
+    sourcerpm: rpm-4.19.1.1-31.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/r/rpm-libs-4.19.1.1-31.el10_3.x86_64.rpm
+    repoid: ubi-10-for-x86_64-baseos-rpms
+    size: 324280
+    checksum: sha256:221834ea21e5393c4ee89020fc908054b84a33145dab3c5a642b06647da277a1
+    name: rpm-libs
+    evr: 4.19.1.1-31.el10_3
+    sourcerpm: rpm-4.19.1.1-31.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/s/shadow-utils-4.15.0-13.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 1413886
@@ -1784,12 +1798,12 @@ arches:
     checksum: sha256:74086760cdcce9e7f023ca23125f8fd79192636a9e3f63fdddad36171cf0704a
     name: python3.12
     evr: 3.12.16-3.el10_3
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/r/rpm-4.19.1.1-29.el10_3.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/r/rpm-4.19.1.1-31.el10_3.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 6082017
-    checksum: sha256:2f3b33cceff785a825492ac0f8753aba1badf08a13cd8cd127c41ed815109464
+    size: 6092661
+    checksum: sha256:2cc078e015e41ab7bdf3b72277fc9186d27c734e977a6813ccbc1bf497a9f736
     name: rpm
-    evr: 4.19.1.1-29.el10_3
+    evr: 4.19.1.1-31.el10_3
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/s/shadow-utils-4.15.0-13.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 1930087

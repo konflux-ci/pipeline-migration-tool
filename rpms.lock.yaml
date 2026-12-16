@@ -123,13 +123,13 @@ arches:
     name: go-srpm-macros
     evr: 3.8.0-1.el10
     sourcerpm: go-rpm-macros-3.8.0-1.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.25.1.el10_3.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-headers-6.12.0-264.27.1.el10_3.x86_64.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
-    size: 3624289
-    checksum: sha256:2faa9973b287eee3a1fe471fffbcfdadc0a4c0daba3a274b42f32ade855724f0
+    size: 3675361
+    checksum: sha256:09ef1204cb41f7f149926174ea3e142b8e38204b02211d9b4c06b7b2e77dc242
     name: kernel-headers
-    evr: 6.12.0-264.25.1.el10_3
-    sourcerpm: kernel-6.12.0-264.25.1.el10_3.src.rpm
+    evr: 6.12.0-264.27.1.el10_3
+    sourcerpm: kernel-6.12.0-264.27.1.el10_3.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/appstream/os/Packages/k/kernel-srpm-macros-1.0-29.el10.noarch.rpm
     repoid: ubi-10-for-x86_64-appstream-rpms
     size: 15292
@@ -802,13 +802,13 @@ arches:
     name: elfutils-libs
     evr: 0.195-1.el10
     sourcerpm: elfutils-0.195-1.el10.src.rpm
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/e/expat-2.7.3-2.el10_3.8.x86_64.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/e/expat-2.7.3-2.el10_3.11.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
-    size: 134235
-    checksum: sha256:6986a1d442981bb2ab7c17478dc5ecfba71ec3f484799e7e27f316c07a03b1ec
+    size: 134880
+    checksum: sha256:54cf706028d514ed1ecc0558dfd8d3fbafceee104139fdc0cb7dd20ecf24075b
     name: expat
-    evr: 2.7.3-2.el10_3.8
-    sourcerpm: expat-2.7.3-2.el10_3.8.src.rpm
+    evr: 2.7.3-2.el10_3.11
+    sourcerpm: expat-2.7.3-2.el10_3.11.src.rpm
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os/Packages/f/file-5.45-12.el10.x86_64.rpm
     repoid: ubi-10-for-x86_64-baseos-rpms
     size: 55468
@@ -1594,12 +1594,12 @@ arches:
     checksum: sha256:08e750e4ba0b04a9cac0803b545e75c26bd6a2fc5e9362a7484f295637d3a2d8
     name: elfutils
     evr: 0.195-1.el10
-  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/e/expat-2.7.3-2.el10_3.8.src.rpm
+  - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/e/expat-2.7.3-2.el10_3.11.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
-    size: 908065
-    checksum: sha256:a0549adbc7a67fb794b90da08ad568e9dd85c9f94ea0def17e8321662a8d267b
+    size: 912278
+    checksum: sha256:3ea8da95b74879410a0c15fbd08d6395baac84da9997409e434c9690875f74e0
     name: expat
-    evr: 2.7.3-2.el10_3.8
+    evr: 2.7.3-2.el10_3.11
   - url: https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/source/SRPMS/Packages/f/file-5.45-12.el10.src.rpm
     repoid: ubi-10-for-x86_64-baseos-source-rpms
     size: 1345032

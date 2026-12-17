@@ -1,49 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
-  ],
-  "dependencyDashboard": false,
-
+  "extends": ["github>konflux-ci/build-renovate-presets//default.jsonc"],
   "pip_requirements": {
-    "enabled": false
-  },
-  "pip_setup": {
     "enabled": false
   },
   "pip-compile": {
     "managerFilePatterns": [
       "requirements.txt",
-      "requirements-test.txt"
+      "requirements-test.txt",
+      "requirements-build.txt"
     ]
-  },
-
-  "packageRules": [
-    {
-      "matchManagers": ["github-actions"],
-      "matchDepNames": ["python"],
-      "enabled": false
-    },
-    {
-      "matchDatasources": ["pypi"],
-      "groupName": "Python package updates",
-      "schedule": [
-        "* 0-3 1 * *"
-      ]
-    },
-    {
-      "matchFileNames": ["Dockerfile"],
-      "groupName": "Dockerfile image updates",
-      "schedule": [
-        "* 0-3 1 * *"
-      ]
-    },
-    {
-      "matchFileNames": [".tekton/tasks/get-build-params.yaml"],
-      "groupName": "Tekton task image updates",
-      "schedule": [
-        "* 0-3 1 * *"
-      ]
-    }
-  ]
+  }
 }

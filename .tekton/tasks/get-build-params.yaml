@@ -22,7 +22,7 @@ spec:
         - use
         - $(params.SOURCE_ARTIFACT)=/tekton/home/source
     - name: set-results
-      image: registry.access.redhat.com/ubi9/python-312-minimal:9.9-1795231781@sha256:3c3413652c3cf6aab00587926949ca8884f06b7d28dbbe69508e29aade34e2fe
+      image: registry.access.redhat.com/ubi10/ubi-minimal@sha256:aebb7daff686a9f738ef94f0727a933de3280ecece334b0c235bbeffe8824332
       env:
         - name: ANNOTATIONS_RESULT
           value: $(results.annotations.path)

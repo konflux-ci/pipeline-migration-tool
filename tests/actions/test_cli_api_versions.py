@@ -117,6 +117,12 @@ def test_reject_unsupported_api_version(monkeypatch, capsys):
         pytest.param(
             "1", ["modify", "task", "clone", "remove-matrix"], id="v1-has-no-remove-matrix"
         ),
+        pytest.param("1", ["modify", "task", "clone", "remove"], id="v1-has-no-remove"),
+        pytest.param(
+            "1",
+            ["modify", "task", "clone", "add-param", "--if-not-exists", "p", "v"],
+            id="v1-has-no-add-param-if-not-exists",
+        ),
     ],
 )
 def test_commands_unavailable_in_other_api_version(api_version, args, monkeypatch):
@@ -367,6 +373,60 @@ def test_v2_task_remove_matrix_dry_run(pipeline_and_run_yaml, tmp_path, monkeypa
     assert removed_lines[0] == "matrix:"
 
 
+def test_v2_task_remove(pipeline_yaml, tmp_path, monkeypatch):
+    pipeline_file = tmp_path / "pipeline.yaml"
+    pipeline_file.write_text(pipeline_yaml)
+
+    run_pmt(monkeypatch, "2", "task", "-f", str(pipeline_file), "-n", "test", "remove")
+
+    content = pipeline_file.read_text()
+    assert "- name: test" not in content
+    assert "- name: clone" in content
+    assert "- name: build" in content
+
+
+def test_v2_task_remove_dry_run(pipeline_yaml, tmp_path, monkeypatch, capsys):
+    pipeline_file = tmp_path / "pipeline.yaml"
+    pipeline_file.write_text(pipeline_yaml)
+
+    run_pmt(monkeypatch, "2", "task", "-f", str(pipeline_file), "-n", "test", "--dry-run", "remove")
+
+    assert pipeline_file.read_text() == pipeline_yaml
+    removed_lines = [
+        line[1:].strip()
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("-") and not line.startswith("---")
+    ]
+    assert removed_lines[0] == "- name: test"
+
+
+def test_v2_task_remove_nonexistent_task(pipeline_and_run_yaml, tmp_path, monkeypatch, caplog):
+    pipeline_file = tmp_path / "pipeline.yaml"
+    pipeline_file.write_text(pipeline_and_run_yaml)
+
+    run_pmt(monkeypatch, "2", "task", "-f", str(pipeline_file), "-n", "missing", "remove")
+
+    assert pipeline_file.read_text() == pipeline_and_run_yaml
+    assert "task 'missing' does not exist" in caplog.text
+
+
+def test_v2_task_add_param_if_not_exists(pipeline_and_run_yaml, tmp_path, monkeypatch):
+    pipeline_file = tmp_path / "pipeline.yaml"
+    pipeline_file.write_text(pipeline_and_run_yaml)
+    add_param = ["task", "-f", str(pipeline_file), "-n", "clone", "add-param"]
+
+    run_pmt(monkeypatch, "2", *add_param, "--if-not-exists", "timeout", "30m")
+    content_with_param = pipeline_file.read_text()
+    assert "value: 30m" in content_with_param
+
+    run_pmt(monkeypatch, "2", *add_param, "--if-not-exists", "timeout", "1h")
+    assert pipeline_file.read_text() == content_with_param
+
+    # Without the flag, the existing param is updated
+    run_pmt(monkeypatch, "2", *add_param, "timeout", "1h")
+    assert "value: 1h" in pipeline_file.read_text()
+
+
 @responses.activate
 @pytest.mark.parametrize(
     "v1_options,v2_options,run_after,check_finally",
@@ -445,13 +505,24 @@ def test_render_resource_description(api_version, resource, capsys):
         (
             ApiVersion.V1,
             ["matrix-add-param", "pmt modify task push-dockerfile add-param"],
-            ["add-matrix-param", "remove-matrix:", "pmt task add", " -n "],
+            [
+                "add-matrix-param",
+                "remove-matrix:",
+                "- remove:",
+                "pmt task -n push-dockerfile remove",
+                "--if-not-exists",
+                "pmt task add",
+                " -n ",
+            ],
         ),
         (
             ApiVersion.V2,
             [
                 "add-matrix-param",
                 "remove-matrix:",
+                "- remove:",
+                "pmt task -n push-dockerfile remove",
+                "--if-not-exists",
                 "pmt task add",
                 "pmt task -n push-dockerfile add-param",
             ],

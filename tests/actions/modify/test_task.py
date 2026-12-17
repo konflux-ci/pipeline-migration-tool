@@ -2,6 +2,7 @@ import pytest
 from textwrap import dedent
 from typing import Final
 import logging
+import re
 
 from pipeline_migration.actions.modify.task import (
     ModTaskAddParamOperation,
@@ -9,6 +10,7 @@ from pipeline_migration.actions.modify.task import (
     ModTaskMatrixAddParamOperation,
     ModTaskMatrixRemoveParamOperation,
     ModTaskRemoveMatrixOperation,
+    ModTaskRemoveOperation,
     ModTaskRenameOperation,
     ModTaskSetBundleOperation,
     TaskNotFoundError,
@@ -291,6 +293,69 @@ class TestModTaskAddParamOperation:
         assert op.task_name == "clone"
         assert op.param_name == "timeout"
         assert op.param_value == "30m"
+        assert op.if_not_exists is False
+
+    @pytest.mark.parametrize(
+        "param_value",
+        [
+            pytest.param("https://github.com/new/repo", id="different-value"),
+            pytest.param("https://github.com/example/repo", id="same-value"),
+            pytest.param(["a", "b"], id="different-type"),
+        ],
+    )
+    def test_if_not_exists_keeps_existing_param(self, param_value, pipeline_yaml_file, caplog):
+        """An existing param is left unchanged, whatever its value"""
+        origin_content = read_file_content(pipeline_yaml_file)
+        op = ModTaskAddParamOperation("clone", "url", param_value, if_not_exists=True)
+        loaded_doc = load_yaml(pipeline_yaml_file)
+        style = YAMLStyle.detect(pipeline_yaml_file)
+
+        with caplog.at_level(logging.INFO):
+            result = op._do_action(
+                loaded_doc["spec"]["tasks"], ["spec", "tasks"], pipeline_yaml_file, style
+            )
+
+        assert result is False
+        assert read_file_content(pipeline_yaml_file) == origin_content
+        assert "param 'url' already exists, leaving it unchanged" in caplog.text
+
+    def test_if_not_exists_adds_missing_param(self, pipeline_yaml_file):
+        """A missing param is added as without the flag"""
+        expected_file = pipeline_yaml_file.with_suffix(".expected.yaml")
+        expected_file.write_text(read_file_content(pipeline_yaml_file))
+        ModTaskAddParamOperation("clone", "timeout", "30m").handle(str(expected_file))
+
+        op = ModTaskAddParamOperation("clone", "timeout", "30m", if_not_exists=True)
+        op.handle(str(pipeline_yaml_file))
+
+        assert read_file_content(pipeline_yaml_file) == read_file_content(expected_file)
+        assert "- name: timeout" in read_file_content(pipeline_yaml_file)
+
+    def test_if_not_exists_creates_params(self, pipeline_yaml_file):
+        """The params attribute is created for a task without one"""
+        op = ModTaskAddParamOperation("test-task", "timeout", "30m", if_not_exists=True)
+        op.handle(str(pipeline_yaml_file))
+
+        task = load_yaml(pipeline_yaml_file)["spec"]["tasks"][2]
+        assert task["params"] == [{"name": "timeout", "value": "30m"}]
+
+    @pytest.mark.parametrize(
+        "yaml_file_fixture",
+        ["pipeline_finally_yaml_file", "pipeline_run_yaml_file", "pipeline_run_finally_yaml_file"],
+    )
+    def test_if_not_exists_in_other_kinds_and_sections(self, yaml_file_fixture, request):
+        """An existing param is kept and a missing one added in finally and PipelineRun"""
+        yaml_file = request.getfixturevalue(yaml_file_fixture)
+        origin_content = read_file_content(yaml_file)
+
+        ModTaskAddParamOperation("clone", "url", "new", if_not_exists=True).handle(str(yaml_file))
+        assert read_file_content(yaml_file) == origin_content
+
+        ModTaskAddParamOperation("clone", "timeout", "30m", if_not_exists=True).handle(
+            str(yaml_file)
+        )
+        assert read_file_content(yaml_file) != origin_content
+        assert "- name: timeout" in read_file_content(yaml_file)
 
     def test_add_param_to_existing_params_list(self, pipeline_yaml_file):
         """Test adding a parameter to a task that already has parameters."""
@@ -1916,9 +1981,196 @@ class TestModTaskRemoveMatrixOperation:
         assert "task 'nonexistent-task' does not exist" in caplog.text
 
 
+class TestModTaskRemoveOperation:
+    """Test cases for ModTaskRemoveOperation class."""
+
+    # The build task of the pipeline_*yaml_file fixtures
+    PIPELINE_BUILD_TASK: Final = """\
+    - name: build
+      taskRef:
+        name: buildah
+      params:
+        - name: IMAGE
+          value: "registry.io/app:latest"
+"""
+    PIPELINE_RUN_BUILD_TASK: Final = """\
+      - name: build
+        taskRef:
+          name: buildah
+"""
+
+    @pytest.mark.parametrize(
+        "yaml_file_fixture,build_task",
+        [
+            pytest.param("pipeline_yaml_file", PIPELINE_BUILD_TASK, id="pipeline-tasks"),
+            pytest.param("pipeline_finally_yaml_file", PIPELINE_BUILD_TASK, id="pipeline-finally"),
+            pytest.param(
+                "pipeline_run_yaml_file", PIPELINE_RUN_BUILD_TASK, id="pipeline-run-tasks"
+            ),
+            pytest.param(
+                "pipeline_run_finally_yaml_file",
+                PIPELINE_RUN_BUILD_TASK,
+                id="pipeline-run-finally",
+            ),
+        ],
+    )
+    def test_remove_task(self, yaml_file_fixture, build_task, request):
+        """The task is removed from the section containing it, other tasks are kept"""
+        yaml_file = request.getfixturevalue(yaml_file_fixture)
+        origin_content = read_file_content(yaml_file)
+        assert origin_content.count(build_task) == 1
+
+        ModTaskRemoveOperation("build").handle(str(yaml_file))
+
+        assert read_file_content(yaml_file) == origin_content.replace(build_task, "")
+
+    def test_remove_last_finally_task(self, create_yaml_file):
+        """An emptied finally is removed as a whole"""
+        yaml_file = create_yaml_file(dedent("""\
+            apiVersion: tekton.dev/v1
+            kind: Pipeline
+            metadata:
+              name: test-pipeline
+            spec:
+              tasks:
+                - name: clone
+              finally:
+                - name: notify
+                  taskRef:
+                    name: notify
+            """))
+
+        ModTaskRemoveOperation("notify").handle(str(yaml_file))
+
+        assert read_file_content(yaml_file) == dedent("""\
+            apiVersion: tekton.dev/v1
+            kind: Pipeline
+            metadata:
+              name: test-pipeline
+            spec:
+              tasks:
+                - name: clone
+            """)
+
+    def test_run_after_references_are_kept(self, create_yaml_file, caplog):
+        """runAfter references to the removed task are left unchanged, each reported"""
+        yaml_file = create_yaml_file(dedent("""\
+            apiVersion: tekton.dev/v1
+            kind: Pipeline
+            metadata:
+              name: test-pipeline
+            spec:
+              tasks:
+                - name: init
+                - name: clone
+                  runAfter:
+                    - init
+                - name: build
+                  runAfter: [init, clone]
+                - name: test
+                  runAfter:
+                    - clone
+              finally:
+                - name: notify
+            """))
+
+        ModTaskRemoveOperation("clone").handle(str(yaml_file))
+
+        assert read_file_content(yaml_file) == dedent("""\
+            apiVersion: tekton.dev/v1
+            kind: Pipeline
+            metadata:
+              name: test-pipeline
+            spec:
+              tasks:
+                - name: init
+                - name: build
+                  runAfter: [init, clone]
+                - name: test
+                  runAfter:
+                    - clone
+              finally:
+                - name: notify
+            """)
+        # Line numbers refer to the file after the task is removed
+        for task_name, lineno in (("build", 9), ("test", 11)):
+            assert (
+                f"task '{task_name}' in '{yaml_file}' (line {lineno}): runAfter still references "
+                "the removed task 'clone'"
+            ) in caplog.text
+
+    @pytest.mark.parametrize(
+        "yaml_file_fixture", ["pipeline_bundles_yaml_file", "pipeline_run_bundles_yaml_file"]
+    )
+    def test_result_references_are_kept(self, yaml_file_fixture, request, caplog):
+        """$(tasks.NAME.*) references to the removed task are left unchanged and reported"""
+        yaml_file = request.getfixturevalue(yaml_file_fixture)
+
+        ModTaskRemoveOperation("build").handle(str(yaml_file))
+
+        content = read_file_content(yaml_file)
+        assert "name: buildah" not in content
+        assert "value: $(tasks.build.results.IMAGE_URL)" in content
+        assert "still references the removed task 'build', e.g. its results" in caplog.text
+        assert re.search(r"line \d+: \$\(tasks\.build\.results\.IMAGE_URL\)\n", caplog.text)
+
+    def test_no_warning_without_references(self, pipeline_yaml_file, caplog):
+        """No reference to the removed task is reported when none remains"""
+        ModTaskRemoveOperation("build").handle(str(pipeline_yaml_file))
+
+        assert "build" not in read_file_content(pipeline_yaml_file)
+        assert "still references" not in caplog.text
+
+    def test_reference_to_task_with_name_suffix_is_not_reported(self, create_yaml_file, caplog):
+        """A reference to another task whose name ends with the removed one is not reported"""
+        yaml_file = create_yaml_file(dedent("""\
+            apiVersion: tekton.dev/v1
+            kind: Pipeline
+            metadata:
+              name: test-pipeline
+            spec:
+              tasks:
+                - name: build
+                - name: prefetch-build
+                - name: test
+                  params:
+                    - name: source
+                      value: $(tasks.prefetch-build.results.dir)
+            """))
+
+        ModTaskRemoveOperation("build").handle(str(yaml_file))
+
+        assert "still references" not in caplog.text
+
+    def test_task_not_found(self, pipeline_yaml_file):
+        """_do_action raises when the section does not contain the task"""
+        origin_content = read_file_content(pipeline_yaml_file)
+        op = ModTaskRemoveOperation("nonexistent-task")
+        loaded_doc = load_yaml(pipeline_yaml_file)
+        style = YAMLStyle.detect(pipeline_yaml_file)
+
+        with pytest.raises(TaskNotFoundError):
+            op._do_action(loaded_doc["spec"]["tasks"], ["spec", "tasks"], pipeline_yaml_file, style)
+
+        assert read_file_content(pipeline_yaml_file) == origin_content
+
+    @pytest.mark.parametrize(
+        "yaml_file_fixture", ["pipeline_yaml_file", "pipeline_run_finally_yaml_file"]
+    )
+    def test_warn_when_task_not_found_in_file(self, yaml_file_fixture, request, caplog):
+        """A missing task is reported, not raised, and the file is left unchanged"""
+        yaml_file = request.getfixturevalue(yaml_file_fixture)
+        origin_content = read_file_content(yaml_file)
+
+        ModTaskRemoveOperation("nonexistent-task").handle(str(yaml_file))
+
+        assert read_file_content(yaml_file) == origin_content
+        assert f"task 'nonexistent-task' does not exist in '{yaml_file}'" in caplog.text
+
+
 @pytest.fixture
 def pipeline_bundles_yaml_file(create_yaml_file):
-    """Pipeline YAML with a bundles-resolver taskRef, used for rename tests."""
+    """Pipeline YAML with a bundles-resolver taskRef, used for rename and remove tests."""
     content = dedent("""\
         apiVersion: tekton.dev/v1
         kind: Pipeline
@@ -1948,7 +2200,7 @@ def pipeline_bundles_yaml_file(create_yaml_file):
 
 @pytest.fixture
 def pipeline_run_bundles_yaml_file(create_yaml_file):
-    """PipelineRun YAML with a bundles-resolver taskRef, used for rename tests."""
+    """PipelineRun YAML with a bundles-resolver taskRef, used for rename and remove tests."""
     content = dedent("""\
         apiVersion: tekton.dev/v1
         kind: PipelineRun

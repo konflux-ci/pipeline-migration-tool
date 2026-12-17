@@ -2,6 +2,7 @@ from abc import abstractmethod
 import argparse
 import copy
 import logging
+import re
 from typing import Any, Final
 
 from ruamel.yaml.comments import CommentedSeq
@@ -51,7 +52,7 @@ SUBCMD_DESCRIPTION_TEMPLATE: Final = """\
 
     Note: if the param name exist current values will be replaced, not appended
 
-* Rename a task:
+{{remove-task}}* Rename a task:
 
     {{pmt}} {{-n}}clair-scan rename roxctl-scan
 
@@ -73,11 +74,11 @@ SUBCMD_DESCRIPTION_TEMPLATE: Final = """\
     {{pmt --dry-run}} {{-n}}push-dockerfile remove-param old-param
 
 * Supported task operations:
-{{add-task-op}}   - add-param: adds a new param to the task (or updates existing)
+{{add-task-op}}   - add-param: adds a new param to the task (or updates existing{{if-not-exists}})
    - remove-param: removes the specified param from the task
    - matrix-add-param: adds a new matrix param to the task (or updates existing)
    - matrix-remove-param: removes the specified matrix param from the task
-{{remove-matrix-op}}   - rename: renames the task in the pipeline
+{{remove-matrix-op}}{{remove-op}}   - rename: renames the task in the pipeline
    - set-bundle: sets the bundle in the taskRef resolver params
 """
 
@@ -102,6 +103,17 @@ Usage patterns:
 """,
     "{{remove-matrix-op}}": """\
    - remove-matrix: removes the whole matrix from the task
+""",
+    "{{remove-op}}": """\
+   - remove: removes the task from the pipeline (references to it, e.g. in runAfter, are kept)
+""",
+    "{{if-not-exists}}": ", unless --if-not-exists is given",
+    "{{remove-task}}": """\
+* Remove a task from pipelines within relative .tekton/ directory:
+
+    cd /path/to/repo
+    pmt task -n push-dockerfile remove
+
 """,
     "{{-n}}": "-n ",
 }
@@ -340,16 +352,18 @@ def register_operations(subparser_mod, api_version: ApiVersion) -> None:
     subparser_remove_param.set_defaults(action=action_remove_param)
 
     # matrix-add-param
-    subparser_add_param = subparser_mod.add_parser(
+    subparser_matrix_add_param = subparser_mod.add_parser(
         operation_name("matrix-add-param"),
         help="Add the specified parameter to a task matrix. If parameter already exists, "
         "it updates the value.",
     )
-    subparser_add_param.add_argument("param_name", help="parameter name", metavar="PARAM-NAME")
-    subparser_add_param.add_argument(
+    subparser_matrix_add_param.add_argument(
+        "param_name", help="parameter name", metavar="PARAM-NAME"
+    )
+    subparser_matrix_add_param.add_argument(
         "param_value", nargs="+", help="parameter values", metavar="PARAM-VALUE"
     )
-    subparser_add_param.add_argument(
+    subparser_matrix_add_param.add_argument(
         "-t",
         "--type",
         dest="param_type",
@@ -358,7 +372,7 @@ def register_operations(subparser_mod, api_version: ApiVersion) -> None:
         choices=list(ParamType),
         default=ParamType.string,
     )
-    subparser_add_param.set_defaults(action=action_matrix_add_param)
+    subparser_matrix_add_param.set_defaults(action=action_matrix_add_param)
 
     # matrix-remove-param
     subparser_remove_param = subparser_mod.add_parser(
@@ -369,13 +383,31 @@ def register_operations(subparser_mod, api_version: ApiVersion) -> None:
 
     subparser_remove_param.set_defaults(action=action_matrix_remove_param)
 
-    # remove-matrix, new in API v2
+    # Functionality new in API v2
     if api_version >= ApiVersion.V2:
+        # add-param --if-not-exists
+        subparser_add_param.add_argument(
+            "--if-not-exists",
+            action="store_true",
+            dest="if_not_exists",
+            help="Add the parameter only if it does not exist. An existing parameter is left "
+            "unchanged.",
+        )
+
+        # remove-matrix
         subparser_remove_matrix = subparser_mod.add_parser(
             "remove-matrix",
             help="Remove the whole matrix from a task.",
         )
         subparser_remove_matrix.set_defaults(action=action_remove_matrix)
+
+        # remove
+        subparser_remove = subparser_mod.add_parser(
+            "remove",
+            help="Remove the task from the pipeline. References to it, e.g. in the runAfter of "
+            "other tasks, are left unchanged.",
+        )
+        subparser_remove.set_defaults(action=action_remove_task)
 
     # rename
     subparser_rename = subparser_mod.add_parser(
@@ -425,10 +457,12 @@ class ModTaskAddParamOperation(TaskBase):
         task_name: str,
         param_name: str,
         param_value: str | list[str],
+        if_not_exists: bool = False,
     ) -> None:
         super().__init__(task_name)
         self.param_name = param_name
         self.param_value = param_value
+        self.if_not_exists = if_not_exists
 
     def _do_action(
         self, tasks: CommentedSeq, path_prefix: YAMLPath, pipeline_file: FilePath, style: YAMLStyle
@@ -436,7 +470,8 @@ class ModTaskAddParamOperation(TaskBase):
         """Private function that adds parameter into task if needed (or create the whole params
         section if missing)
 
-        If parameter with the same value exist, this is a no-op
+        If parameter with the same value exist, this is a no-op. If if_not_exists is set, an
+        existing parameter is left unchanged regardless of its value.
 
         Given the tasks are located in different locations in pipeline VS pipelineRun objects,
         we need path_prefix consisting of path to the tasks in yaml
@@ -471,6 +506,14 @@ class ModTaskAddParamOperation(TaskBase):
             path.append("params")
             for index_param, param in enumerate(task["params"]):
                 if param["name"] == self.param_name:
+                    if self.if_not_exists:
+                        logger.info(
+                            "task '%s' in '%s': param '%s' already exists, leaving it unchanged",
+                            self.task_name,
+                            pipeline_file,
+                            self.param_name,
+                        )
+                        return False
                     path.append(index_param)
                     if (
                         param["value"] is None
@@ -536,7 +579,9 @@ def action_add_param(args) -> None:
             raise RuntimeError("Param value must be only one item with string type")
         value = value[0]  # extract value when type is string
 
-    op = ModTaskAddParamOperation(args.task_name, args.param_name, value)
+    # --if-not-exists is registered only in API v2
+    if_not_exists = getattr(args, "if_not_exists", False)
+    op = ModTaskAddParamOperation(args.task_name, args.param_name, value, if_not_exists)
     run_modify(op, args)
 
 
@@ -860,6 +905,102 @@ class ModTaskRemoveMatrixOperation(TaskBase):
 def action_remove_matrix(args) -> None:
     """CLI action handler to remove the matrix from a task in pipeline files (API v2)."""
     op = ModTaskRemoveMatrixOperation(args.task_name)
+    run_modify(op, args)
+
+
+class ModTaskRemoveOperation(TaskBase):
+    """Operation that removes a task from the pipeline (API v2).
+
+    The task is removed from whichever section contains it, either tasks or finally. References
+    to it from other tasks, e.g. in runAfter, are left unchanged, because removing them could
+    change the order of the remaining tasks. A warning is logged for each such reference.
+    """
+
+    def _do_action(
+        self, tasks: CommentedSeq, path_prefix: YAMLPath, pipeline_file: FilePath, style: YAMLStyle
+    ) -> bool:
+        for index, task in enumerate(tasks):
+            if task.get("name", "") != self.task_name:
+                continue
+
+            logger.info(
+                "task '%s' in '%s': task will be removed",
+                self.task_name,
+                pipeline_file,
+            )
+            yamledit = EditYAMLEntry(pipeline_file, style=style)
+            yamledit.delete(list(path_prefix) + [index])
+            return True
+
+        raise TaskNotFoundError
+
+    def _handle_paths(
+        self, yaml_paths: list[list[str]], file_path: FilePath, loaded_doc: Any, style: YAMLStyle
+    ):
+        # Task names are unique across tasks and finally, hence the task is removed from one
+        # section at most. Once removed, loaded_doc no longer matches the file, so stop there.
+        for yaml_path in yaml_paths:
+            try:
+                tasks = get_nested(loaded_doc, yaml_path)
+            except KeyError:
+                continue
+            try:
+                self._do_action(tasks, yaml_path, file_path, style)
+            except TaskNotFoundError:
+                continue
+            self._warn_remaining_refs(file_path, style, yaml_paths)
+            return
+
+        logger.warning(
+            "task '%s' does not exist in '%s'",
+            self.task_name,
+            file_path,
+        )
+
+    def _warn_remaining_refs(
+        self, file_path: FilePath, style: YAMLStyle, task_paths: list[list[str]]
+    ) -> None:
+        """Warn about references to the removed task, which are left to the user to handle."""
+        doc = load_yaml(file_path, style)
+        for path_prefix in task_paths:
+            try:
+                tasks = get_nested(doc, path_prefix)
+            except KeyError:
+                continue
+            for task in tasks:
+                if self.task_name in (task.get("runAfter") or []):
+                    run_after_line = task.lc.key("runAfter")[0] + 1
+                    logger.warning(
+                        "task '%s' in '%s' (line %d): runAfter still references the removed "
+                        "task '%s'. Update it manually.",
+                        task.get("name"),
+                        file_path,
+                        run_after_line,
+                        self.task_name,
+                    )
+
+        # e.g. $(tasks.NAME.results.RESULT) in params or $(tasks.NAME.status) in when expressions
+        # Match up to the closing parenthesis or the end of line to show the whole reference.
+        ref_re = re.compile(rf"(?:\$\()?\btasks\.{re.escape(self.task_name)}\.[^)\n]*\)?")
+        with open(file_path, encoding="utf-8") as f:
+            refs = [
+                f"line {lineno}: {match.group()}"
+                for lineno, line in enumerate(f, start=1)
+                for match in ref_re.finditer(line)
+            ]
+        if refs:
+            logger.warning(
+                "'%s' still references the removed task '%s', e.g. its results or status. "
+                "Update these references manually:\n%s",
+                file_path,
+                self.task_name,
+                "\n".join(f"  {ref}" for ref in refs),
+            )
+
+
+def action_remove_task(args) -> None:
+    """CLI action handler to remove a task from pipeline files (API v2)."""
+    op = ModTaskRemoveOperation(args.task_name)
     run_modify(op, args)
 
 

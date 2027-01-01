@@ -22,8 +22,8 @@ dynamic = ["version"]
 
 dependencies = [
   "jsonschema==4.26.0",
-  "oras==0.2.43",
-  "packaging==26.3",
+  "oras==0.2.44",
+  "packaging==26.4",
   "requests==2.34.2",
   "ruamel.yaml==0.19.1",
 ]
